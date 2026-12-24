@@ -1,31 +1,50 @@
 name: Android
+
 on: [push, pull_request, workflow_dispatch]
+
 permissions:
   contents: read
+
 jobs:
   build:
     runs-on: ubuntu-latest
+
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-java@v4
+      - name: Checkout repository
+        uses: actions/checkout@v5
+
+      - name: Setup Java
+        uses: actions/setup-java@v5
         with:
           distribution: temurin
           java-version: '17'
-- uses: android-actions/setup-android@v4
-  with:
-    packages: 'platform-tools platforms;android-35 build-tools;35.0.0'
-      - run: sdkmanager "platforms;android-35" "build-tools;35.0.0"
-      - uses: gradle/actions/setup-gradle@v4
-      - run: chmod +x gradlew
-      - run: ./gradlew --no-daemon testDebugUnitTest assembleDebug
-      - name: Verify final APK permissions
+
+      - name: Setup Android SDK
+        uses: android-actions/setup-android@v4
+        with:
+          packages: 'platform-tools platforms;android-35 build-tools;35.0.0'
+
+      - name: Grant Gradle execution permission
+        run: chmod +x gradlew
+
+      - name: Build APK and run tests
+        run: ./gradlew testDebugUnitTest assembleDebug
+
+      - name: Verify APK privacy permissions
         run: |
           python3 scripts/check_privacy.py
           apk=app/build/outputs/apk/debug/app-debug.apk
           "$ANDROID_HOME/build-tools/35.0.0/aapt" dump permissions "$apk" | tee permissions.txt
-          if grep -Eq 'android.permission.(INTERNET|ACCESS_NETWORK_STATE|MANAGE_EXTERNAL_STORAGE)' permissions.txt; then exit 1; fi
-      - uses: actions/upload-artifact@v4
+          if grep -Eq 'android.permission.(INTERNET|ACCESS_NETWORK_STATE|MANAGE_EXTERNAL_STORAGE)' permissions.txt; then
+            exit 1
+          fi
+
+      - name: Upload APK
+        uses: actions/upload-artifact@v4
         with:
           name: SimplePrivateGallery-debug
           path: app/build/outputs/apk/debug/*.apk
-      - run: ./gradlew --no-daemon lintDebug
+          retention-days: 30
+
+      - name: Run Android Lint
+        run: ./gradlew lintDebug
